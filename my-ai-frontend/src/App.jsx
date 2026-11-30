@@ -536,6 +536,47 @@ function getRequestedImageCount(text) {
   return numberWords[value] ?? Number(value)
 }
 
+
+
+function buildSingleImagePrompt(text) {
+  const originalPrompt = String(text || '').trim()
+
+  const number =
+    '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten)'
+
+  const quantityPattern = new RegExp(
+    '^(\\s*(?:please\\s+)?(?:generate|create|draw|make|design)\\s+)' +
+    number +
+    '(?:\\s+(?:or|to)\\s+' + number + ')?' +
+    '\\s+(?:(?:more|different|separate|new|additional|unique)\\s+)*' +
+    '(images?|pictures?|photos?|logos?|designs?|variations?|illustrations?)\\b',
+    'i'
+  )
+
+  const singularWords = {
+    images: 'image',
+    pictures: 'picture',
+    photos: 'photo',
+    logos: 'logo',
+    designs: 'design',
+    variations: 'variation',
+    illustrations: 'illustration'
+  }
+
+  return originalPrompt.replace(
+    quantityPattern,
+    (match, prefix, noun) => {
+      const singular =
+        singularWords[noun.toLowerCase()] || noun.toLowerCase()
+
+      return `${prefix}one ${singular}`
+    }
+  ).trim()
+}
+
+
+
+
 function isImageGenerationRequest(text) {
   const prompt = String(text || '').trim()
   .replace(/\b(generte|genrate|genarate|genratee)\b/gi, 'generate')
@@ -4057,15 +4098,11 @@ for (let index = 0; index < requestedImageCount; index++) {
   )
 
   const generationPrompt =
-    requestedImageCount === 1
-      ? imagePrompt
-      : `${imagePrompt}
+  requestedImageCount === 1
+    ? imagePrompt
+    : `${buildSingleImagePrompt(imagePrompt)}.
 
-Generate only ONE standalone image.
-This is variation ${index + 1} of ${requestedImageCount}.
-Create a distinct visual variation while respecting the original request.
-Do not create a collage or multiple panels.`
-
+Create a single standalone composition with a distinct visual style.`
   try {
     imageBlob = await generateCloudflareImage(generationPrompt)
 
