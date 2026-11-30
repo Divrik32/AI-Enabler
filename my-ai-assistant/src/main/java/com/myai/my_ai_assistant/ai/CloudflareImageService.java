@@ -3,6 +3,7 @@ package com.myai.my_ai_assistant.ai;
 
 
 import java.awt.Graphics2D;
+
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -33,6 +34,8 @@ import java.util.List;
 import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.util.MultiValueMap;
 
+
+import org.springframework.web.client.HttpClientErrorException;
 @Service
 public class CloudflareImageService {
 
@@ -72,6 +75,16 @@ public class CloudflareImageService {
                 .defaultHeader(
                         HttpHeaders.AUTHORIZATION,
                         "Bearer " + apiToken)
+                .defaultStatusHandler(
+                        status -> status.value() == 429,
+                        (request, response) -> {
+                            throw new ResponseStatusException(
+                                    HttpStatus.TOO_MANY_REQUESTS,
+                                    "Image generation limit reached. "
+                                    + "Please try again later."
+                            );
+                        }
+                )
                 .build();
     }
 

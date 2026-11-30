@@ -847,6 +847,9 @@ const [generatingImage, setGeneratingImage] = useState(false)
 const [imageGenerationProgress, setImageGenerationProgress] = useState('')
 const [imageGenerationError, setImageGenerationError] = useState('')
 
+
+const [failedImagePrompt, setFailedImagePrompt] = useState('')
+
 // Automatically show latest chat message
 useEffect(() => {
   const messageList = chatScrollRef.current
@@ -3813,12 +3816,21 @@ async function generateCloudflareImage(prompt) {
     }
   )
 
-  if (!response.ok) {
+ if (!response.ok) {
+  const errorData = await response.json().catch(() => null)
+
+  if (response.status === 429) {
     throw new Error(
-      `Image generation failed (${response.status})`
+      errorData?.message ||
+      'Image generation limit reached. Please try again later.'
     )
   }
 
+  throw new Error(
+    errorData?.message ||
+    `Image generation failed (${response.status})`
+  )
+}
   const imageBlob = await response.blob()
 
   if (!imageBlob.size || imageBlob.type !== 'image/png') {
@@ -3866,12 +3878,21 @@ async function editCloudflareImage(prompt, originalImageBlob) {
     }
   )
 
-  if (!response.ok) {
+ if (!response.ok) {
+  const errorData = await response.json().catch(() => null)
+
+  if (response.status === 429) {
     throw new Error(
-      `Image editing failed (${response.status})`
+      errorData?.message ||
+      'Image editing limit reached. Please try again later.'
     )
   }
 
+  throw new Error(
+    errorData?.message ||
+    `Image editing failed (${response.status})`
+  )
+}
   const editedImageBlob = await response.blob()
 
   if (
@@ -4062,16 +4083,21 @@ Do not create a collage or multiple panels.`
       savedMessage
     )
 
-  } catch (error) {
-    if (completedImages > 0) {
-      await openConversation(conversationId)
-    }
+ } catch (error) {
+  if (completedImages > 0) {
+    await openConversation(conversationId)
+    setFailedImagePrompt('')
+  } else {
+    setFailedImagePrompt(imagePrompt)
+  }
+    const errorMessage =
+  error.message || 'Image generation failed.'
 
-    throw new Error(
-      `${completedImages} of ${requestedImageCount} images generated. ${
-        error.message || 'Image generation failed.'
-      }`
-    )
+throw new Error(
+  requestedImageCount === 1
+    ? errorMessage
+    : `${completedImages} of ${requestedImageCount} images generated. ${errorMessage}`
+)
   }
 }
 
@@ -5727,10 +5753,11 @@ async function openConversation(conversationId) {
 
   setSettingsView(false)
 setHelpView(false)
-
-  setGeneratedImage(null)
+setGeneratedImage(null)
 setGeneratingImage(false)
 setImageGenerationError('')
+setFailedImagePrompt('')
+setImageGenerationProgress('')
 
 
    setAccessibilityView(false)
@@ -7528,8 +7555,11 @@ onClick={() => {
 
 
 
-  ) : messages.length === 0 && !sendingMessage && !generatingImage && !writingJob ? (
-
+  ) : messages.length === 0 &&
+!sendingMessage &&
+!generatingImage &&
+!writingJob &&
+!imageGenerationError ? (
 
 
     <div className="hero">
@@ -7970,11 +8000,35 @@ onClick={() => {
   )}
   
 {imageGenerationError && (
-  <p className="generated-image-error" role="alert">
-    {imageGenerationError}
-  </p>
-)}
+  <>
+    {failedImagePrompt && (
+      <article className="message-row user">
+        <div className="message-label">You</div>
+        <div className="message-content">
+          {failedImagePrompt}
+        </div>
+      </article>
+    )}
 
+    <article className="message-row assistant">
+      <div className="message-label">Enablr AI</div>
+
+      <div className="message-content">
+        <div className="image-error-card" role="alert">
+          <div className="image-error-heading">
+            <i
+              className="fa-solid fa-circle-exclamation"
+              aria-hidden="true"
+            />
+            <strong>Unable to generate image</strong>
+          </div>
+
+          <p>{imageGenerationError}</p>
+        </div>
+      </div>
+    </article>
+  </>
+)}
 <div
   ref={chatBottomRef}
   aria-hidden="true"
@@ -8141,14 +8195,11 @@ onClick={() => {
 
 
 
- disabled={
-
+disabled={
   sendingMessage ||
-
+  generatingImage ||
   (!input.trim() && selectedFiles.length === 0)
-
 }
-
 
 
   aria-label="Send message"

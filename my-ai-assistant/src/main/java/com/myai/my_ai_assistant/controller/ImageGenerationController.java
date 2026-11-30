@@ -4,6 +4,7 @@ package com.myai.my_ai_assistant.controller;
 import java.util.Map;
 
 
+
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,11 +21,29 @@ import com.myai.my_ai_assistant.ai.CloudflareImageService;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 
+import org.springframework.web.bind.annotation.ExceptionHandler;
+
 @RestController
 @RequestMapping("/api/images")
 public class ImageGenerationController {
 
     private final CloudflareImageService imageService;
+    
+    
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleImageError(
+            ResponseStatusException ex) {
+
+        return ResponseEntity
+                .status(ex.getStatusCode())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of(
+                        "status", ex.getStatusCode().value(),
+                        "message", ex.getReason() != null
+                                ? ex.getReason()
+                                : "Image request failed."
+                ));
+    }
 
     public ImageGenerationController(
             CloudflareImageService imageService) {
