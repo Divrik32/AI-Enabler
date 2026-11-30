@@ -35,7 +35,6 @@ import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.util.MultiValueMap;
 
 
-import org.springframework.web.client.HttpClientErrorException;
 @Service
 public class CloudflareImageService {
 
@@ -76,12 +75,57 @@ public class CloudflareImageService {
                         HttpHeaders.AUTHORIZATION,
                         "Bearer " + apiToken)
                 .defaultStatusHandler(
-                        status -> status.value() == 429,
+                        status -> status.isError(),
                         (request, response) -> {
+
+                            int status = response.getStatusCode().value();
+
+                            String body = new String(
+                                    response.getBody().readAllBytes(),
+                                    java.nio.charset.StandardCharsets.UTF_8
+                            );
+
+                            if (status == 429) {
+                                throw new ResponseStatusException(
+                                        HttpStatus.TOO_MANY_REQUESTS,
+                                        "Image generation limit reached. Please try again later."
+                                );
+                            }
+
+                            if (status == 400) {
+                                boolean safetyBlocked = false;
+
+                                try {
+                                    JsonNode root = objectMapper.readTree(body);
+
+                                    for (JsonNode error : root.path("errors")) {
+                                        if (error.path("code").asInt() == 8007) {
+                                            safetyBlocked = true;
+                                            break;
+                                        }
+                                    }
+                                } catch (Exception ignored) {
+                                    // Use generic message for invalid responses.
+                                }
+
+                                throw new ResponseStatusException(
+                                        HttpStatus.BAD_REQUEST,
+                                        safetyBlocked
+                                            ? "Your image request was blocked by the content safety filter."
+                                            : "Unable to process your image request. Please check your prompt."
+                                );
+                            }
+
+                            if (status == 401 || status == 403) {
+                                throw new ResponseStatusException(
+                                        HttpStatus.SERVICE_UNAVAILABLE,
+                                        "Image service is currently unavailable. Please try again later."
+                                );
+                            }
+
                             throw new ResponseStatusException(
-                                    HttpStatus.TOO_MANY_REQUESTS,
-                                    "Image generation limit reached. "
-                                    + "Please try again later."
+                                    HttpStatus.BAD_GATEWAY,
+                                    "Image service is temporarily unavailable. Please try again later."
                             );
                         }
                 )
