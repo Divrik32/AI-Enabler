@@ -3531,3 +3531,95 @@ body:has(.sidebar.sidebar-hidden) .main-panel .topbar {
   outline: 2px solid #2563eb;
   outline-offset: 3px;
 }
+
+
+
+
+/* Accessibility visual evidence preview */
+
+.a11y-evidence-preview-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+  text-align: center;
+}
+
+.a11y-evidence-expand-label {
+  display: block;
+  padding: 8px;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.a11y-evidence-preview-button:focus-visible,
+.a11y-evidence-close:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 4px;
+}
+
+.a11y-evidence-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(1100px, 94vw);
+  max-height: 92vh;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #1e293b;
+  overflow: auto;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.25);
+}
+
+.a11y-evidence-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.75);
+}
+
+.a11y-evidence-dialog-content {
+  padding: 20px;
+}
+
+.a11y-evidence-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.a11y-evidence-dialog-header h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.a11y-evidence-close {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #1e293b;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.a11y-evidence-close:hover {
+  background: #e2e8f0;
+}
+
+.a11y-evidence-full-image {
+  display: block;
+  width: 100%;
+  max-height: 72vh;
+  object-fit: contain;
+  margin: 16px auto 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+}

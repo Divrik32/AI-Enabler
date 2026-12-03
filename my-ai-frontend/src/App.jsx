@@ -7530,6 +7530,7 @@ onClick={() => {
 
 
 <AccessibilityScanner
+  token={auth?.token}
 
   onBack={() => {
 

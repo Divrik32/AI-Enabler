@@ -1,5 +1,6 @@
 
 import './AccessibilityScanner.css'
+
 import { useEffect, useMemo, useState } from 'react'
 
 const IMPACT_LEVELS = [
@@ -272,10 +273,408 @@ function getDocumentFixSteps(item) {
     'Save the document and run the scan again.'
   ]
 }
+
+
+function DetailedAccessibilityTree({ nodes, complete }) {
+
+  const [expandedNodes, setExpandedNodes] = useState({})
+  const [selectedNode, setSelectedNode] = useState(null)
+
+  const toggleNode = node => {
+    setExpandedNodes(previous => ({
+      ...previous,
+      [node.id]: !(previous[node.id] ?? node.depth === 0)
+    }))
+  }
+
+  function renderNodes(items, parent = null) {
+
+    return items.map(node => {
+
+      const hasChildren =
+        Array.isArray(node.children) &&
+        node.children.length > 0
+
+      const isOpen =
+        expandedNodes[node.id] ?? node.depth === 0
+
+      const isSelected =
+        selectedNode?.node.id === node.id
+const isInstance =
+  !hasChildren &&
+  (
+    typeof node.isFinding === 'boolean'
+      ? node.isFinding
+      : (
+          node.passed === 0 &&
+          node.warnings === 0 &&
+          node.failed === 0 &&
+          parent &&
+          (parent.failed > 0 || parent.warnings > 0)
+        )
+  )
+
+      return (
+        <ReactTreeRow
+  key={node.id}
+  node={node}
+  parent={parent}
+          hasChildren={hasChildren}
+          isOpen={isOpen}
+          isSelected={isSelected}
+          isInstance={isInstance}
+          onToggle={() => toggleNode(node)}
+          onSelect={() =>
+            setSelectedNode({ node, parent, isInstance })
+          }
+        >
+          {hasChildren && isOpen
+            ? renderNodes(node.children, node)
+            : null}
+        </ReactTreeRow>
+      )
+    })
+  }
+
+  return (
+    <div className="a11y-detailed-container">
+
+      <div className="a11y-detailed-toolbar">
+
+        <button
+          type="button"
+          onClick={() => {
+            const next = {}
+
+            function visit(items) {
+              items.forEach(node => {
+                next[node.id] = true
+                visit(node.children || [])
+              })
+            }
+
+            visit(nodes)
+            setExpandedNodes(next)
+          }}
+        >
+          Expand All
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            const next = {}
+
+            function visit(items) {
+              items.forEach(node => {
+                next[node.id] = false
+                visit(node.children || [])
+              })
+            }
+
+            visit(nodes)
+            setExpandedNodes(next)
+          }}
+        >
+          Collapse All
+        </button>
+
+      </div>
+
+    {!complete && (
+  <p className="a11y-help" role="status">
+    Some detailed results may be incomplete.
+    Available results are displayed below.
+    Please scan the document again if any findings are missing.
+  </p>
+)}
+      <div className="a11y-detailed-layout">
+
+        <div className="a11y-detailed-table-wrapper">
+
+          <table className="a11y-detailed-table">
+
+            <thead>
+              <tr>
+                <th>Checkpoint</th>
+                <th>Passed</th>
+                <th>Warnings</th>
+                <th>Errors</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {renderNodes(nodes)}
+            </tbody>
+
+          </table>
+
+        </div>
+
+        <aside className="a11y-detailed-inspector">
+
+          <h3>Checkpoint Details</h3>
+
+          {!selectedNode ? (
+            <p className="a11y-help">
+              Select a checkpoint or an individual
+              finding to view its details.
+            </p>
+          ) : (
+            <>
+
+              <h4>{selectedNode.node.name}</h4>
+
+              {selectedNode.parent && (
+                <p>
+                  <strong>Requirement:</strong>{' '}
+                  {selectedNode.parent.name}
+                </p>
+              )}
+
+              {selectedNode.isInstance ? (
+                <p>
+                  Individual finding reported under
+                  the selected requirement.
+                </p>
+              ) : (
+                <div className="a11y-inspector-counts">
+
+                  <p className="a11y-tree-passed">
+                    Passed: {selectedNode.node.passed}
+                  </p>
+
+                  <p className="a11y-tree-warning">
+                    Warnings: {selectedNode.node.warnings}
+                  </p>
+
+                  <p className="a11y-tree-failed">
+                    Errors: {selectedNode.node.failed}
+                  </p>
+
+                </div>
+              )}
+
+              <p>
+                <strong>Finding:</strong>{' '}
+                {selectedNode.node.name}
+              </p>
+
+              {selectedNode.isInstance ? (
+  <>
+    <p>
+      <strong>Page location:</strong>{' '}
+      {selectedNode.node.visualEvidence?.pageNumber
+        ? `Page ${selectedNode.node.visualEvidence.pageNumber}`
+        : selectedNode.node.visualEvidence?.evidenceAvailable
+          ? 'See visual evidence below'
+          : 'Not available'}
+    </p>
+
+    {selectedNode.node.visualEvidence?.evidenceAvailable &&
+     selectedNode.node.visualEvidence?.evidenceImage ? (
+      <div className="a11y-visual-evidence">
+
+        <h4>Visual Evidence</h4>
+
+        <button
+  type="button"
+  className="a11y-evidence-preview-button"
+  aria-label="Enlarge visual evidence"
+  onClick={event => {
+    const dialog =
+      event.currentTarget.nextElementSibling
+
+    if (dialog && !dialog.open) {
+      dialog.showModal()
+    }
+  }}
+>
+  <img
+    src={selectedNode.node.visualEvidence.evidenceImage}
+    alt={`Highlighted document evidence for ${selectedNode.node.name}`}
+    className="a11y-evidence-image"
+  />
+
+  <span className="a11y-evidence-expand-label">
+    Click to enlarge
+  </span>
+</button>
+
+<dialog
+  className="a11y-evidence-dialog"
+  aria-label="Visual evidence preview"
+  onClick={event => {
+    if (event.target === event.currentTarget) {
+      event.currentTarget.close()
+    }
+  }}
+>
+  <div className="a11y-evidence-dialog-content">
+    <div className="a11y-evidence-dialog-header">
+      <h3>Visual Evidence</h3>
+
+      <form method="dialog">
+        <button
+          type="submit"
+          className="a11y-evidence-close"
+          aria-label="Close visual evidence"
+        >
+          ×
+        </button>
+      </form>
+    </div>
+
+    <p>{selectedNode.node.name}</p>
+
+    <img
+      src={selectedNode.node.visualEvidence.evidenceImage}
+      alt={`Highlighted document evidence for ${selectedNode.node.name}`}
+      className="a11y-evidence-full-image"
+    />
+  </div>
+</dialog>
+
+        <p className="a11y-help">
+          Review the highlighted document content
+          and the page label, when shown.
+        </p>
+
+      </div>
+    ) : (
+      <p className="a11y-help">
+        Visual evidence is unavailable for this finding.
+      </p>
+    )}
+  </>
+) : (
+  <p className="a11y-help">
+    Expand this checkpoint and select an individual
+    finding to view its available evidence.
+  </p>
+)}
+
+            </>
+          )}
+
+        </aside>
+
+      </div>
+
+    </div>
+  )
+}
+
+
+function ReactTreeRow({
+  node,
+  parent,
+  hasChildren,
+  isOpen,
+  isSelected,
+  isInstance,
+  onToggle,
+  onSelect,
+   children
+}) {
+
+  const findingStatus = isInstance
+    ? parent?.failed > 0 && parent?.warnings === 0
+      ? 'error'
+      : parent?.warnings > 0 && parent?.failed === 0
+        ? 'warning'
+        : 'unknown'
+    : null
+
+  return (
+    <>
+      <tr className={isSelected ? 'a11y-tree-selected' : ''}>
+
+        <td>
+          <div
+            className="a11y-tree-checkpoint"
+            style={{
+              paddingLeft: `${node.depth * 18}px`
+            }}
+          >
+
+            {hasChildren ? (
+              <button
+                type="button"
+                className="a11y-tree-toggle"
+                aria-expanded={isOpen}
+                aria-label={
+                  `${isOpen ? 'Collapse' : 'Expand'} ${node.name}`
+                }
+                onClick={onToggle}
+              >
+                {isOpen ? '▾' : '▸'}
+              </button>
+            ) : (
+              <span className="a11y-tree-spacer" />
+            )}
+
+            <button
+  type="button"
+  className="a11y-tree-name"
+  aria-pressed={isSelected}
+  onClick={onSelect}
+>
+  {findingStatus && (
+    <span
+      className={`a11y-finding-icon a11y-finding-${findingStatus}`}
+      role="img"
+      aria-label={
+        findingStatus === 'error'
+          ? 'Error'
+          : findingStatus === 'warning'
+            ? 'Warning'
+            : 'Unclassified finding'
+      }
+      title={
+        findingStatus === 'error'
+          ? 'Error'
+          : findingStatus === 'warning'
+            ? 'Warning'
+            : 'Individual finding'
+      }
+    >
+      {findingStatus === 'error'
+        ? '✖'
+        : findingStatus === 'warning'
+          ? '⚠'
+          : '●'}
+    </span>
+  )}
+  {node.name}
+</button>
+
+          </div>
+        </td>
+
+        <td className="a11y-tree-passed">
+          {isInstance ? '—' : node.passed || '—'}
+        </td>
+
+        <td className="a11y-tree-warning">
+          {isInstance ? '—' : node.warnings || '—'}
+        </td>
+
+        <td className="a11y-tree-failed">
+          {isInstance ? '—' : node.failed || '—'}
+        </td>
+
+      </tr>
+
+      {children}
+    </>
+  )
+}
 export default function AccessibilityScanner({
   onBack,
   onScanComplete,
-  savedScan = null
+  savedScan = null,
+  token
 }) {
   const [section, setSection] = useState('choose')
 
@@ -501,7 +900,7 @@ export default function AccessibilityScanner({
     }, 1000)
   }
 
-  
+
   // Download Website Accessibility Report as Excel
   async function downloadExcel() {
     if (!report) return
@@ -657,7 +1056,7 @@ if (statusColumn > 0) {
           ? report[kind]
           : []
 
-      
+
        const flattenRules = kind => {
   const status =
     kind === 'violations'
@@ -692,7 +1091,7 @@ if (statusColumn > 0) {
       : [makeRow(null)]
   })
 }
-     
+
 const headers = [
   'Rule ID',
   'Rule name',
@@ -1206,10 +1605,10 @@ const headers = [
     setDocumentTab('results')
 
     if (file && !/\.(pdf|docx)$/i.test(file.name)) {
-      setDocumentFile(null)
-      setDocumentError('Select a PDF or DOCX file.')
-      event.target.value = ''
-    }
+  setDocumentFile(null)
+  setDocumentError('Select a PDF or DOCX file.')
+  event.target.value = ''
+}
   }
 
   // PDF / DOCX accessibility scan
@@ -1224,18 +1623,49 @@ const headers = [
       const form = new FormData()
       form.append('file', documentFile)
 
-      const response = await fetch(
-        'http://127.0.0.1:3101/api/accessibility/document/scan',
-        {
-          method: 'POST',
-          body: form
+      const isPdf = /\.pdf$/i.test(documentFile.name)
+
+if (isPdf && !token) {
+  throw new Error('Please log in again.')
+}
+
+const response = await fetch(
+  isPdf
+    ? 'http://localhost:8080/api/pac/check'
+    : 'http://127.0.0.1:3101/api/accessibility/document/scan',
+  {
+    method: 'POST',
+    ...(isPdf
+      ? {
+          headers: {
+            Authorization: `Bearer ${token.replace(/^Bearer\s+/i, '')}`
+          }
         }
-      )
+      : {}),
+    body: form
+  }
+)
 
       const contentType =
         response.headers.get('content-type') || ''
 
       if (!contentType.toLowerCase().includes('application/json')) {
+
+
+          if (isPdf) {
+    const messages = {
+      401: 'Your session has expired. Please log in again.',
+      403: 'You do not have permission to perform this scan.',
+      409: 'Another document is currently being scanned. Please try again shortly.',
+      413: 'Maximum supported file size is 50 MB.',
+      504: 'Document scanning timed out. Please try again.'
+    }
+
+    throw new Error(
+      messages[response.status] ||
+      'The document scanning service is temporarily unavailable.'
+    )
+  }
         const responseText = await response.text()
         const preview = responseText
           .replace(/<[^>]*>/g, ' ')
@@ -1249,14 +1679,94 @@ const headers = [
         )
       }
 
-      const data = await response.json()
+      let data = await response.json()
 
-      if (!response.ok) {
-        throw new Error(
-          data.error ||
-          `Document scan failed (HTTP ${response.status}).`
-        )
-      }
+if (!response.ok) {
+  if (isPdf) {
+    const messages = {
+      400: 'Invalid or password-protected PDF.',
+      401: 'Your session has expired. Please log in again.',
+      403: 'You do not have permission to perform this scan.',
+      409: 'Another document is currently being scanned. Please try again shortly.',
+      413: 'Maximum supported file size is 50 MB.',
+      429: 'Too many scan requests. Please try again shortly.',
+      502: 'The document scanning service is temporarily unavailable.',
+      503: 'The document scanning service is temporarily unavailable.',
+      504: 'Document scanning timed out. Please try again with a smaller PDF.'
+    }
+
+    console.error('PDF scan failed:', response.status, data)
+
+    throw new Error(
+      messages[response.status] ||
+      'Unable to complete the PDF scan. Please try again.'
+    )
+  }
+
+  throw new Error(
+    data.message ||
+    data.error ||
+    `Document scan failed (HTTP ${response.status}).`
+  )
+}
+if (isPdf) {
+  const result = data.accessibility
+
+  const {
+  detailedResults: extractedTree,
+  ...accessibilityMetadata
+} = result || {}
+
+  if (!data.success || !result ||
+      !Array.isArray(result.checkpoints)) {
+    throw new Error('Invalid PDF accessibility report.')
+  }
+
+  const results = result.checkpoints.flatMap(
+    (checkpoint, index) =>
+      [
+        ['passed', checkpoint.passed],
+        ['warning', checkpoint.warnings],
+        ['failed', checkpoint.failed]
+      ]
+        .filter(([, count]) => count > 0)
+        .map(([status, count]) => ({
+          id: `check-${index}-${status}`,
+          title: checkpoint.name,
+          category: checkpoint.category,
+          status,
+          count,
+          description:
+            `${checkpoint.name}: ${count} ${status} checks.`,
+          location: 'Document',
+          evidence: []
+        }))
+  )
+
+ data = {
+  ...data,
+  accessibility: accessibilityMetadata,
+  filename: documentFile.name,
+    pageCount: result.document?.pages ?? null,
+    standard: result.standard,
+    compliant: result.compliant,
+    summary: result.summary,
+    checkpoints: result.checkpoints,
+    results,
+    preview: [],
+    tagTree: [],
+    aggregatedChecks: true,
+
+detailedResults: Array.isArray(extractedTree)
+  ? extractedTree
+  : [],
+detailsAvailable: result.detailsAvailable === true,
+
+detailsComplete: result.detailsComplete === true,
+
+detailedRowCount: result.detailedRowCount ?? 0
+  }
+}
 
       const rawFindings = Array.isArray(data.results)
         ? data.results
@@ -1359,11 +1869,15 @@ const headers = [
             report: normalizedReport
           })
         } catch (saveError) {
-          console.error(
-            'Document scan history save failed:',
-            saveError
-          )
-        }
+  console.error(
+    'Document scan history save failed:',
+    saveError
+  )
+
+  setDocumentError(
+    'Scan completed successfully, but the report could not be saved to Recent Chats. You can still view and download the current results.'
+  )
+}
       }
 
     } catch (e) {
@@ -1376,6 +1890,62 @@ const headers = [
       setDocumentLoading(false)
     }
   }
+
+
+
+  async function downloadDocumentPdf() {
+
+  if (!documentReport?.reportFilename || !token) {
+    setDocumentError('PDF report is unavailable.')
+    return
+  }
+
+  try {
+
+    setDocumentError('')
+
+    const reportName = encodeURIComponent(
+      documentReport.reportFilename
+    )
+
+    const response = await fetch(
+      `http://localhost:8080/api/pac/report/${reportName}`,
+      {
+        headers: {
+          Authorization:
+            `Bearer ${token.replace(/^Bearer\s+/i, '')}`
+        }
+      }
+    )
+
+    if (!response.ok) {
+      throw new Error('Unable to download the PDF report.')
+    }
+
+    const blob = await response.blob()
+
+    const objectUrl = URL.createObjectURL(blob)
+
+    const link = document.createElement('a')
+
+    link.href = objectUrl
+    link.download = 'Enablr-Accessibility-Report.pdf'
+
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+
+    setTimeout(() => {
+      URL.revokeObjectURL(objectUrl)
+    }, 1000)
+
+  } catch (error) {
+
+    setDocumentError(
+      error.message || 'PDF report download failed.'
+    )
+  }
+}
 
   // Download PDF / DOCX report JSON
   function downloadDocumentJson() {
@@ -1591,12 +2161,11 @@ const headers = [
             </span>
             <strong>PDF / DOCX</strong>
             <span>
-              Check document accessibility and
-              preview reading content.
+              Check PDF and DOCX document accessibility.
             </span>
           </button>
         </div>
-      ) : section === 'document' ? (
+     ) : section === 'document' ? (
         <div className="a11y-form-card a11y-document-module">
           <div className="a11y-doc-heading">
             <div>
@@ -1727,14 +2296,29 @@ const headers = [
               'not-applicable'
             ]
 
-            const counts = Object.fromEntries(
-              statuses.map(status => [
-                status,
-                findings.filter(
-                  item => item.status === status
-                ).length
-              ])
-            )
+            const countChecks = (items, status = 'all') =>
+  items
+    .filter(item =>
+      status === 'all' || item.status === status
+    )
+    .reduce(
+      (total, item) =>
+        total + (
+          documentReport.aggregatedChecks
+            ? (item.count ?? 1)
+            : 1
+        ),
+      0
+    )
+
+const counts = Object.fromEntries(
+  statuses.map(status => [
+    status,
+    documentReport.aggregatedChecks && status === 'manual'
+      ? 'N/A'
+      : countChecks(findings, status)
+  ])
+)
 
             const shown = documentFilter === 'all'
               ? findings
@@ -1767,13 +2351,31 @@ const headers = [
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    className="a11y-download"
-                    onClick={downloadDocumentJson}
-                  >
-                    ↓ Download JSON
-                  </button>
+                  <div className="a11y-document-downloads">
+
+ {/* PDF Report Download - Temporarily Disabled
+
+{documentReport.aggregatedChecks &&
+  documentReport.reportFilename && (
+    <button
+      type="button"
+      className="a11y-download"
+      onClick={downloadDocumentPdf}
+    >
+      ↓ Download PDF Report
+    </button>
+)}
+
+*/}
+  <button
+    type="button"
+    className="a11y-download"
+    onClick={downloadDocumentJson}
+  >
+    ↓ Download JSON
+  </button>
+
+</div>
                 </div>
 
                 <div className="a11y-doc-stats">
@@ -1784,16 +2386,20 @@ const headers = [
                     ['passed', 'Passed']
                   ].map(([status, label]) => (
                     <button
-                      key={status}
-                      type="button"
-                      className={`a11y-doc-stat a11y-doc-${status}`}
-                      onClick={() => {
-                        setDocumentTab('results')
-                        setDocumentFilter(status)
-                      }}
-                    >
-                      <strong>{counts[status]}</strong>
-                      <span>{label}</span>
+  key={status}
+  type="button"
+  className={`a11y-doc-stat a11y-doc-${status}`}
+  disabled={
+    documentReport.aggregatedChecks &&
+    status === 'manual'
+  }
+  onClick={() => {
+    setDocumentTab('results')
+    setDocumentFilter(status)
+  }}
+>
+  <strong>{counts[status]}</strong>
+  <span>{label}</span>
                     </button>
                   ))}
                 </div>
@@ -1808,7 +2414,11 @@ const headers = [
   ['pdf-report', 'PDF Report'],
   ['detail', 'Results in Detail'],
   ['preview', 'Screen Reader Preview']
-].map(([id, label]) => (
+].filter(([id]) =>
+  id !== 'preview' ||
+  !documentReport.aggregatedChecks ||
+  documentReport.preview?.length > 0
+).map(([id, label]) => (
                     <button
                       key={id}
                       type="button"
@@ -1847,7 +2457,7 @@ const headers = [
 
     <p>
       Results are based on Enablr AI accessibility checks.
-      They do not establish PAC or PDF/UA certification.
+      They do not establish formal PDF/UA certification.
     </p>
 
     <table className="a11y-report-table">
@@ -1872,10 +2482,14 @@ const headers = [
           return (
             <tr key={category}>
               <td>{category}</td>
-              <td>{items.filter(item => item.status === 'passed').length}</td>
-              <td>{items.filter(item => item.status === 'warning').length}</td>
-              <td>{items.filter(item => item.status === 'failed').length}</td>
-              <td>{items.filter(item => item.status === 'manual').length}</td>
+              <td>{countChecks(items, 'passed')}</td>
+<td>{countChecks(items, 'warning')}</td>
+<td>{countChecks(items, 'failed')}</td>
+<td>
+  {documentReport.aggregatedChecks
+    ? 'N/A'
+    : countChecks(items, 'manual')}
+</td>
             </tr>
           )
         })}
@@ -1885,7 +2499,30 @@ const headers = [
 )}
 
 
-{documentTab === 'detail' && (
+{documentTab === 'detail' &&
+  documentReport.aggregatedChecks && (
+    <div className="a11y-pac-groups">
+
+      <h3>Results in Detail</h3>
+
+      {documentReport.detailedResults?.length > 0 ? (
+        <DetailedAccessibilityTree
+          key={documentReport.jobId || documentReport.filename}
+          nodes={documentReport.detailedResults}
+          complete={documentReport.detailsComplete}
+        />
+      ) : (
+        <p className="a11y-help">
+          Detailed checkpoint results are unavailable.
+          Please scan the PDF again.
+        </p>
+      )}
+
+    </div>
+)}
+
+{documentTab === 'detail' &&
+  !documentReport.aggregatedChecks && (
   <div className="a11y-pac-groups">
     <h3>Results in Detail</h3>
 
@@ -1909,15 +2546,16 @@ const headers = [
         >
           <summary>
             <strong>{category}</strong>
-            <span>{items.length} checks</span>
+            <span>{countChecks(items)} checks</span>
           </summary>
 
           {items.map((item, index) => {
             const explanation =
-              documentReport.documentType === 'pdf' &&
-              item.status === 'failed'
-                ? getPdfAccessibilityExplanation(item)
-                : null
+  !documentReport.aggregatedChecks &&
+  documentReport.documentType === 'pdf' &&
+  item.status === 'failed'
+    ? getPdfAccessibilityExplanation(item)
+    : null
 
             const evidence = Array.isArray(item.evidence)
               ? item.evidence
@@ -2032,8 +2670,8 @@ const headers = [
                           {' '}
                           <span>
                             {status === 'all'
-                              ? findings.length
-                              : counts[status]}
+                              ? countChecks(findings)
+: counts[status]}
                           </span>
                         </button>
                       ))}
@@ -2062,7 +2700,7 @@ const headers = [
                             <summary>
                               <strong>{category}</strong>
                               <span>
-                                {checks.length} checks
+                                {countChecks(checks)} checks
                               </span>
                             </summary>
 
@@ -2099,7 +2737,7 @@ const headers = [
 
 {documentReport.documentType === 'pdf' &&
   item.status === 'failed' &&
-  
+
 (
   item.title?.startsWith('PDF/UA clause') ||
   item.title === 'Missing document title' ||
@@ -2148,9 +2786,9 @@ const headers = [
       </div>
     )
   })()}
-                    
 
-                                
+
+
 
 {!(
   documentReport.documentType === 'pdf' &&
@@ -2193,7 +2831,7 @@ const headers = [
 
 {Array.isArray(item.evidence) &&
   item.evidence.length > 0 &&
-  
+
 !(
   documentReport.documentType === 'pdf' &&
   item.status === 'failed' &&
@@ -2712,7 +3350,7 @@ const headers = [
           onClick={
             section === 'choose'
               ? onBack
-              : () => setSection('choose')
+              : () => setSection(['pac', 'document'].includes(section) ? 'document-select' : 'choose')
           }
         >
           Back
